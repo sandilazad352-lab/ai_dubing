@@ -1,0 +1,493 @@
+// Prisma schema for AI Video Dubbing
+// Docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SubscriptionTierEnum {
+  FREE
+  PRO
+  BUSINESS
+}
+
+enum SubscriptionStatusEnum {
+  ACTIVE
+  TRIALING
+  PAST_DUE
+  CANCELED
+  INCOMPLETE
+}
+
+enum VideoPlatformEnum {
+  YOUTUBE
+  BILIBILI
+  UDEMY
+  COURSERA
+  VIMEO
+  TWITCH
+  NETFLIX
+  DISNEY_PLUS
+  PRIME_VIDEO
+  UNKNOWN
+}
+
+enum JobStatusEnum {
+  PENDING
+  QUEUED
+  PROCESSING
+  AWAITING_CHUNKS
+  READY
+  STREAMING
+  COMPLETED
+  FAILED
+  CANCELLED
+  RATE_LIMITED
+}
+
+enum ChunkStatusEnum {
+  PENDING
+  GENERATING
+  READY
+  FAILED
+  CACHED
+}
+
+enum PipelineModeEnum {
+  FAST
+  FULL
+  EDIT
+}
+
+enum ProcessingStageEnum {
+  INGESTION
+  SUBTITLE_DETECTION
+  ASR
+  TRANSLATION
+  SPEAKER_DETECTION
+  TTS
+  SYNC
+  STREAMING
+  COMPLETE
+  FAILED
+}
+
+enum SubtitleSourceEnum {
+  NATIVE
+  ASR
+  UPLOADED
+  USER_EDITED
+}
+
+enum TtsProviderEnum {
+  ELEVENLABS
+  CARTESIA
+  AZURE
+  GOOGLE
+}
+
+enum TranslationProviderEnum {
+  OPENAI
+  ANTHROPIC
+  GEMINI
+}
+
+enum VoiceGenderEnum {
+  MALE
+  FEMALE
+  NEUTRAL
+}
+
+enum VoiceStyleEnum {
+  STANDARD
+  NARRATOR
+  CONVERSATIONAL
+  PROFESSIONAL
+}
+
+enum RoleEnum {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  name          String?
+  avatarUrl     String?
+  passwordHash  String?
+  tier          SubscriptionTierEnum @default(FREE)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  memberships   Membership[]
+  oauthAccounts OAuthAccount[]
+  sessions      Session[]
+  videos        Video[]
+  preferences   UserPreference?
+  apiKeys       ApiKey[]
+  notifications Notification[]
+  usageEntries  UsageLedger[]
+  subscriptions Subscription[]
+  processingEvents ProcessingEvent[]
+  analyticsEvents  AnalyticsEvent[]
+  voicePreferences VoicePreference[]
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+
+  memberships   Membership[]
+  subscriptions Subscription[]
+  videos        Video[]
+}
+
+model Membership {
+  id             String   @id @default(cuid())
+  userId         String
+  organizationId String
+  role           RoleEnum @default(MEMBER)
+  createdAt      DateTime @default(now())
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+  @@index([organizationId])
+}
+
+model OAuthAccount {
+  id           String   @id @default(cuid())
+  userId       String
+  provider     String
+  providerId   String
+  accessToken  String?
+  refreshToken String?
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  userId       String
+  refreshToken String   @unique
+  userAgent    String?
+  ip           String?
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model UserPreference {
+  id                          String  @id @default(cuid())
+  userId                      String  @unique
+  defaultSourceLanguage       String  @default("en")
+  defaultTargetLanguage       String  @default("en")
+  defaultVoiceId              String?
+  preferredTranslationProvider TranslationProviderEnum @default(OPENAI)
+  preferredTtsProvider        TtsProviderEnum @default(ELEVENLABS)
+  playbackRate                Float   @default(1.0)
+  preserveBackgroundAudio     Boolean @default(false)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model SubscriptionPlan {
+  id                        SubscriptionTierEnum @id
+  name                      String
+  description               String
+  priceMonthly              Int
+  priceYearly               Int
+  currency                  String              @default("usd")
+  features                  String[]
+  dailyDubbingQuota         Int?
+  monthlyDubbingQuota       Int?
+  premiumVoices             Boolean             @default(false)
+  speakerDetection          Boolean             @default(false)
+  backgroundAudioPreservation Boolean           @default(false)
+  teamSeats                 Int?
+  stripePriceMonthlyId      String?
+  stripePriceYearlyId       String?
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id                   String                @id @default(cuid())
+  userId               String?
+  organizationId       String?
+  tier                 SubscriptionTierEnum
+  status               SubscriptionStatusEnum
+  currentPeriodStart   DateTime?
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean               @default(false)
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  plan         SubscriptionPlan @relation(fields: [tier], references: [id])
+
+  @@index([userId])
+  @@index([organizationId])
+  @@index([stripeSubscriptionId])
+}
+
+model UsageLedger {
+  id        String   @id @default(cuid())
+  userId    String
+  metric    String
+  quantity  Int      @default(1)
+  period    DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, metric, period])
+}
+
+model Video {
+  id            String           @id @default(cuid())
+  userId        String
+  organizationId String?
+  platform      VideoPlatformEnum
+  externalId    String
+  url           String
+  title         String
+  description   String?
+  thumbnailUrl  String?
+  durationSec   Int?
+  sourceLanguage String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sources       VideoSource[]
+  subtitleTracks SubtitleTrack[]
+  dubbingJobs   DubbingJob[]
+
+  @@unique([platform, externalId])
+  @@index([userId])
+  @@index([organizationId])
+}
+
+model VideoSource {
+  id        String   @id @default(cuid())
+  videoId   String
+  kind      String
+  url       String?
+  storageKey String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@index([videoId])
+}
+
+model SubtitleTrack {
+  id         String             @id @default(cuid())
+  videoId    String
+  language   String
+  source     SubtitleSourceEnum
+  version    Int                @default(1)
+  isCurrent  Boolean            @default(true)
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  video    Video             @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  versions SubtitleVersion[]
+
+  @@index([videoId, language])
+}
+
+model SubtitleVersion {
+  id            String   @id @default(cuid())
+  trackId       String
+  version       Int
+  label         String?
+  cues          Json
+  createdAt     DateTime @default(now())
+  createdById   String?
+  isUserEdited  Boolean  @default(false)
+
+  track SubtitleTrack @relation(fields: [trackId], references: [id], onDelete: Cascade)
+
+  @@unique([trackId, version])
+  @@index([trackId])
+}
+
+model DubbingJob {
+  id              String            @id @default(cuid())
+  videoId         String
+  userId          String
+  sourceLanguage  String
+  targetLanguage  String
+  mode            PipelineModeEnum
+  status          JobStatusEnum     @default(PENDING)
+  stage           ProcessingStageEnum @default(INGESTION)
+  progress        Int               @default(0)
+  voiceId         String
+  translationProvider TranslationProviderEnum @default(OPENAI)
+  ttsProvider        TtsProviderEnum @default(ELEVENLABS)
+  totalChunks     Int               @default(0)
+  readyChunks     Int               @default(0)
+  errorMessage    String?
+  idempotencyKey  String?           @unique
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  video       Video          @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  chunks      DubbingChunk[]
+  events      ProcessingEvent[]
+
+  @@index([videoId])
+  @@index([userId])
+  @@index([status])
+}
+
+model DubbingChunk {
+  id          String         @id @default(cuid())
+  jobId       String
+  index       Int
+  startMs     Int
+  endMs       Int
+  status      ChunkStatusEnum @default(PENDING)
+  storageKey  String?
+  durationMs  Int            @default(0)
+  speakerId   String?
+  translatedText String?
+  sourceText  String?
+  errorMessage String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  job DubbingJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, index])
+  @@index([jobId])
+}
+
+model AudioAsset {
+  id          String   @id @default(cuid())
+  jobId       String
+  storageKey  String
+  contentType String
+  durationMs  Int
+  sizeBytes   Int
+  createdAt   DateTime @default(now())
+
+  @@index([jobId])
+}
+
+model VoiceProfile {
+  id        String        @id @default(cuid())
+  name      String
+  provider  TtsProviderEnum
+  language  String
+  gender    VoiceGenderEnum
+  style     VoiceStyleEnum
+  accent    String?
+  sampleKey String?
+  premium   Boolean       @default(false)
+  active    Boolean       @default(true)
+  createdAt DateTime      @default(now())
+
+  preferences VoicePreference[]
+  dubbingJobs DubbingJob[]
+}
+
+model VoicePreference {
+  id        String   @id @default(cuid())
+  userId    String
+  voiceId   String
+  language  String
+  rate      Float    @default(1.0)
+  pitch     Float    @default(1.0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  voice VoiceProfile @relation(fields: [voiceId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model ProcessingEvent {
+  id        String              @id @default(cuid())
+  jobId     String
+  userId    String?
+  stage     ProcessingStageEnum
+  status    JobStatusEnum
+  payload   Json?
+  message   String?
+  createdAt DateTime            @default(now())
+
+  job  DubbingJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  user User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([jobId])
+}
+
+model AnalyticsEvent {
+  id         String   @id @default(cuid())
+  userId     String?
+  type       String
+  properties Json
+  timestamp  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([type, timestamp])
+  @@index([userId])
+}
+
+model ApiKey {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  hashedKey String   @unique
+  prefix    String
+  scopes    String[]
+  lastUsedAt DateTime?
+  expiresAt DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  body      String
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}

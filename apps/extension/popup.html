@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Video Dubbing</title>
+    <style>
+      :root { color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+      body { width: 320px; margin: 0; padding: 16px; background: #0b0d12; color: #e5e7eb; }
+      h1 { font-size: 16px; margin: 0 0 12px; }
+      label { display: block; font-size: 12px; margin: 8px 0 4px; color: #9ca3af; }
+      select, input, button { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 6px; border: 1px solid #1f2937; background: #111827; color: #e5e7eb; font-size: 13px; }
+      button { background: #2563eb; border-color: transparent; font-weight: 600; cursor: pointer; }
+      button.secondary { background: #1f2937; }
+      button:disabled { opacity: 0.6; cursor: not-allowed; }
+      .row { display: flex; gap: 8px; }
+      .row > * { flex: 1; }
+      .status { font-size: 12px; margin-top: 8px; color: #9ca3af; }
+      .status.error { color: #f87171; }
+      .status.success { color: #4ade80; }
+      .auth { display: flex; flex-direction: column; gap: 8px; }
+      .divider { height: 1px; background: #1f2937; margin: 12px 0; }
+    </style>
+  </head>
+  <body>
+    <h1>AI Video Dubbing</h1>
+    <div id="root">Loading…</div>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

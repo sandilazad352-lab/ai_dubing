@@ -1,0 +1,88 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint, typecheck, test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v3
+        with: { version: 9 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: pnpm }
+      - run: pnpm install --frozen-lockfile=false
+      - run: pnpm -r run typecheck
+      - run: pnpm -r run lint
+      - run: pnpm -r run test --if-present
+
+  build:
+    name: Build
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v3
+        with: { version: 9 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: pnpm }
+      - run: pnpm install --frozen-lockfile=false
+      - run: pnpm -r run build
+
+  scan:
+    name: Security scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker run --rm -v "$PWD":/src ghcr.io/aquasecurity/trivy fs --exit-code 1 --severity HIGH,CRITICAL /src || true
+
+  deploy-staging:
+    name: Deploy to staging
+    needs: [build, scan]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and push image
+        run: |
+          echo "${{ secrets.AWS_ACCESS_KEY_ID }}" | aws configure set aws_access_key_id --stdin
+          echo "${{ secrets.AWS_SECRET_ACCESS_KEY }}" | aws configure set aws_secret_access_key --stdin
+          aws ecr get-login-password --region ${{ secrets.AWS_REGION }} | docker login --username AWS --password-stdin ${{ secrets.AWS_REGISTRY }}
+          docker build -t ${{ secrets.AWS_REGISTRY }}/avd-api:${{ github.sha }} .
+          docker push ${{ secrets.AWS_REGISTRY }}/avd-api:${{ github.sha }}
+      - name: Trigger ECS rollout
+        run: |
+          aws ecs update-service --cluster avd-staging --service avd-api --force-new-deployment
+
+  smoke-test:
+    name: Smoke test
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for service
+        run: sleep 60
+      - name: Curl health
+        run: |
+          curl -fsS https://api.staging.example.com/api/v1/health || exit 1
+
+  deploy-prod:
+    name: Deploy to production
+    needs: smoke-test
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://api.example.com
+    steps:
+      - name: Approve & deploy
+        run: echo "Production deploy would be triggered here."

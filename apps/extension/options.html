@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Video Dubbing – Settings</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 640px; margin: 24px auto; padding: 0 16px; color: #111827; }
+      h1 { font-size: 22px; margin-bottom: 4px; }
+      p.lead { color: #6b7280; margin-top: 0; }
+      label { display: block; font-size: 13px; margin: 16px 0 4px; font-weight: 600; }
+      input, select { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid #d1d5db; font-size: 14px; box-sizing: border-box; }
+      .row { display: flex; gap: 8px; margin-top: 24px; }
+      button { padding: 10px 14px; border-radius: 6px; border: 0; background: #111827; color: white; cursor: pointer; font-size: 14px; }
+      button.secondary { background: #e5e7eb; color: #111827; }
+      .status { margin-top: 12px; font-size: 13px; color: #6b7280; }
+    </style>
+  </head>
+  <body>
+    <h1>AI Video Dubbing – Settings</h1>
+    <p class="lead">Configure how the extension connects to the API and which voice to use by default.</p>
+    <label>API base URL</label>
+    <input id="apiBaseUrl" />
+    <label>Default target language</label>
+    <select id="targetLanguage"></select>
+    <label>Default voice</label>
+    <select id="voice"><option value="">Loading…</option></select>
+    <label>Preserve background audio</label>
+    <select id="preserveBackgroundAudio">
+      <option value="true">Yes</option>
+      <option value="false">No</option>
+    </select>
+    <div class="row">
+      <button id="save">Save</button>
+      <button id="reset" class="secondary">Reset</button>
+    </div>
+    <div class="status" id="status"></div>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

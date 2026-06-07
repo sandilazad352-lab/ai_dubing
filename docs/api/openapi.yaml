@@ -1,0 +1,164 @@
+openapi: 3.0.3
+info:
+  title: AI Video Dubbing API
+  version: 0.1.0
+  description: |
+    HTTP API for the AI Video Dubbing platform. All endpoints are JSON unless
+    noted. Authenticated routes require `Authorization: Bearer <accessToken>`.
+servers:
+  - url: http://localhost:4000/api/v1
+  - url: https://api.example.com/api/v1
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: {}
+        requestId: { type: string }
+    AuthResponse:
+      type: object
+      properties:
+        user: { $ref: '#/components/schemas/UserSummary' }
+        tokens:
+          type: object
+          properties:
+            accessToken: { type: string }
+            refreshToken: { type: string }
+            expiresIn: { type: integer }
+    UserSummary:
+      type: object
+      properties:
+        id: { type: string }
+        email: { type: string, format: email }
+        name: { type: string, nullable: true }
+        avatarUrl: { type: string, nullable: true }
+        tier: { type: string, enum: [FREE, PRO, BUSINESS] }
+        createdAt: { type: string, format: date-time }
+    SubmitVideoRequest:
+      type: object
+      required: [url, targetLanguage]
+      properties:
+        url: { type: string, format: uri }
+        platform: { type: string, enum: [youtube, bilibili] }
+        targetLanguage: { type: string }
+        sourceLanguage: { type: string }
+        voiceId: { type: string }
+    VideoStatus:
+      type: object
+      properties:
+        id: { type: string }
+        jobId: { type: string, nullable: true }
+        status: { type: string, enum: [PENDING, QUEUED, PROCESSING, AWAITING_CHUNKS, READY, STREAMING, COMPLETED, FAILED, CANCELLED] }
+        stage: { type: string }
+        progress: { type: integer, minimum: 0, maximum: 100 }
+        chunksReady: { type: integer }
+        chunksTotal: { type: integer }
+        errorMessage: { type: string, nullable: true }
+paths:
+  /auth/signup:
+    post:
+      summary: Create a new account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                name: { type: string }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '409':
+          description: Email already registered
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  /auth/login:
+    post:
+      summary: Exchange credentials for tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } }
+  /auth/refresh:
+    post:
+      summary: Rotate the access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { refreshToken: { type: string } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } } }
+  /videos/submit:
+    post:
+      summary: Submit a new video for dubbing
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubmitVideoRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  videoId: { type: string }
+                  jobId: { type: string }
+  /videos/{id}/status:
+    get:
+      summary: Get the current processing status
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VideoStatus' }
+  /videos/{id}/audio-stream:
+    get:
+      summary: List ready audio chunks with signed URLs
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses: { '200': { description: OK } }
+  /billing/plans:
+    get:
+      summary: List subscription plans
+      responses: { '200': { description: OK } }
+  /billing/checkout:
+    post:
+      summary: Create a Stripe Checkout session
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: OK } }
+  /billing/webhook:
+    post:
+      summary: Stripe webhook (raw body)
+      responses: { '200': { description: OK } }

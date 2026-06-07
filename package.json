@@ -1,0 +1,24 @@
+{
+  "name": "ai-video-dubbing",
+  "private": true,
+  "version": "0.1.0",
+  "description": "AI Video Dubbing SaaS - browser extension + cloud pipeline",
+  "packageManager": "pnpm@9.0.0",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "pnpm -r --parallel run dev",
+    "build": "pnpm -r run build",
+    "lint": "pnpm -r run lint",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm -r run test",
+    "db:migrate": "pnpm --filter @avd/api run db:migrate",
+    "db:seed": "pnpm --filter @avd/api run db:seed",
+    "infra:up": "docker compose -f infra/docker/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infra/docker/docker-compose.yml down",
+    "postinstall": "pnpm rebuild esbuild || true"
+  },
+  "engines": {
+    "node": ">=20.10.0",
+    "pnpm": ">=9.0.0"
+  }
+}
